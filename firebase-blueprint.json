@@ -1,0 +1,53 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile data, distinguishing between students and staff/admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "name": { "type": "string", "description": "Full name" },
+        "email": { "type": "string", "description": "Email address" },
+        "role": { "type": "string", "enum": ["student", "admin"], "description": "User role" },
+        "class": { "type": "string", "description": "Class (for students)" },
+        "studentId": { "type": "string", "description": "School identification number" }
+      },
+      "required": ["uid", "name", "email", "role"]
+    },
+    "Permission": {
+      "title": "Permission Request",
+      "description": "A record of a student's request to leave or enter the school.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentClass": { "type": "string" },
+        "type": { "type": "string", "enum": ["out", "in"] },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "completed"] },
+        "requestTime": { "type": "number", "description": "Unix timestamp" },
+        "approvedTime": { "type": "number" },
+        "returnTime": { "type": "number" },
+        "approverId": { "type": "string" },
+        "approverName": { "type": "string" },
+        "notes": { "type": "string" }
+      },
+      "required": ["studentId", "studentName", "studentClass", "type", "reason", "status", "requestTime"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "User profile documents."
+    },
+    "/permissions/{permissionId}": {
+      "schema": "Permission",
+      "description": "List of all permission requests."
+    },
+    "/admins/{uid}": {
+      "schema": { "type": "object", "properties": {} },
+      "description": "Restricted collection to identify admin UIDs."
+    }
+  }
+}

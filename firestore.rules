@@ -1,0 +1,104 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'nur.alya29551@smk.belajar.id'
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role']) &&
+             data.keys().size() <= 6 &&
+             data.uid == request.auth.uid &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.email is string && data.email.size() <= 100 &&
+             data.role in ['student', 'admin'];
+    }
+
+    function isValidPermission(data) {
+      return data.keys().hasAll(['studentId', 'studentName', 'studentClass', 'type', 'reason', 'status', 'requestTime']) &&
+             data.keys().size() <= 13 &&
+             data.studentId == request.auth.uid &&
+             data.type in ['out', 'in'] &&
+             data.status in ['pending', 'approved', 'rejected', 'completed'] &&
+             data.requestTime == request.time &&
+             data.reason is string && data.reason.size() <= 500;
+    }
+
+    // --- Match Blocks ---
+
+    match /users/{uid} {
+      allow get: if isSignedIn() && (isOwner(uid) || isAdmin());
+      allow create: if isSignedIn() && isValidUser(incoming()) && incoming().role == 'student';
+      allow update: if isSignedIn() && isOwner(uid) && 
+                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'class', 'studentId']) &&
+                      isValidUser(incoming());
+    }
+
+    match /admins/{uid} {
+      allow read: if isSignedIn();
+      // Only existing admins or the system can manage this collection. 
+      // For now, we assume the first admin is set manually or by hardcoded email check in some logic.
+      // But rules can't easily check 'system'.
+      allow write: if false; 
+    }
+
+    match /permissions/{permissionId} {
+      allow list: if isSignedIn() && (isAdmin() || resource.data.studentId == request.auth.uid);
+      allow get: if isSignedIn() && (isAdmin() || resource.data.studentId == request.auth.uid);
+      
+      allow create: if isEmailVerified() && 
+                      isValidPermission(incoming()) && 
+                      incoming().status == 'pending' &&
+                      isValidId(permissionId);
+
+      allow update: if isEmailVerified() && (
+        // Admin approval action
+        (isAdmin() && 
+         incoming().diff(existing()).affectedKeys().hasAny(['status', 'approvedTime', 'approverId', 'approverName', 'notes']) &&
+         incoming().studentId == existing().studentId &&
+         incoming().requestTime == existing().requestTime) ||
+        
+        // Student completing/cancelling their own request (if allowed)
+        (isOwner(existing().studentId) && 
+         existing().status == 'approved' &&
+         incoming().status == 'completed' &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnTime']))
+      );
+    }
+  }
+}

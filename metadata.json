@@ -1,0 +1,6 @@
+{
+  "name": "Buku Izin Sekolah",
+  "description": "Sistem perizinan digital untuk memantau keluar masuk siswa di lingkungan sekolah secara real-time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
